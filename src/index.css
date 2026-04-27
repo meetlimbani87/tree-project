@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-[#080808] text-white antialiased overflow-x-hidden;
+  }
+}
+
+/* Brutalist Luxury Tokens */
+.text-giant {
+  @apply text-[12vw] font-black leading-[0.8] tracking-tighter uppercase text-slate-900 dark:text-white;
+}
+
+.bg-dot {
+  background-image: radial-gradient(rgba(255,255,255,0.1) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.emerald-glow {
+  filter: drop-shadow(0 0 15px rgba(16, 185, 129, 0.4));
+}
+
+.perspective-2000 {
+  perspective: 2000px;
+}
+
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Cinematic Reveal */
+.reveal-up {
+  clip-path: polygon(0 100%, 100% 100%, 100% 100%, 0% 100%);
+}
+
+.reveal-up-active {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0% 100%);
+}
+
+
+
