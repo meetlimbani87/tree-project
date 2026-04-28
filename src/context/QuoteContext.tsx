@@ -4,7 +4,8 @@ import { generateId } from '../utils';
 
 interface QuoteContextType {
   quotes: Quote[];
-  addQuote: (quote: Omit<Quote, 'id' | 'status' | 'createdAt'>) => void;
+  /** Adds the quote and returns the full saved Quote (including the generated id) */
+  addQuote: (quote: Omit<Quote, 'id' | 'status' | 'createdAt'>) => Quote;
   updateQuoteStatus: (id: string, status: QuoteStatus, notes?: string, dueDate?: string) => void;
   getQuoteById: (id: string) => Quote | undefined;
 }
@@ -37,50 +38,47 @@ const INITIAL_DATA: Quote[] = [
     quantity: '1000 - 5000',
     requestedTurnaround: '3-5',
     dueDate: new Date(Date.now() + 3600000 * 48).toISOString(),
-    description: 'Double-sided velvet touch cards with spot UV on the logo. Need them rushed for a conference next week.',
+    description: 'Double-sided velvet touch cards with spot UV on the logo.',
     status: 'In Review',
     createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-  }
+  },
 ];
 
 export const QuoteProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [quotes, setQuotes] = useState<Quote[]>([]);
 
-  // Load quotes from localStorage on init
   useEffect(() => {
     const saved = localStorage.getItem('tree_design_quotes');
-    if (saved) {
-      setQuotes(JSON.parse(saved));
-    } else {
-      setQuotes(INITIAL_DATA);
-    }
+    setQuotes(saved ? JSON.parse(saved) : INITIAL_DATA);
   }, []);
 
-  // Save quotes to localStorage whenever they change
   useEffect(() => {
-    localStorage.setItem('tree_design_quotes', JSON.stringify(quotes));
+    if (quotes.length) localStorage.setItem('tree_design_quotes', JSON.stringify(quotes));
   }, [quotes]);
 
-  const addQuote = (newQuote: Omit<Quote, 'id' | 'status' | 'createdAt'>) => {
+  const addQuote = (newQuote: Omit<Quote, 'id' | 'status' | 'createdAt'>): Quote => {
     const quote: Quote = {
       ...newQuote,
-      id: `TR-${generateId()}`,
+      id: `TR-${generateId()}`,   // ← single source of truth for the ID
       status: 'Pending',
       createdAt: new Date().toISOString(),
     };
     setQuotes((prev) => [quote, ...prev]);
+    return quote; // ← caller gets the real ID back
   };
 
   const updateQuoteStatus = (id: string, status: QuoteStatus, notes?: string, dueDate?: string) => {
     setQuotes((prev) => {
-      const updated = prev.map((q) => 
-        q.id === id ? { 
-          ...q, 
-          status, 
-          notes: notes !== undefined ? notes : q.notes, 
-          dueDate: dueDate !== undefined ? dueDate : q.dueDate,
-          lastUpdated: new Date().toISOString() 
-        } : q
+      const updated = prev.map((q) =>
+        q.id === id
+          ? {
+              ...q,
+              status,
+              notes: notes !== undefined ? notes : q.notes,
+              dueDate: dueDate !== undefined ? dueDate : q.dueDate,
+              lastUpdated: new Date().toISOString(),
+            }
+          : q,
       );
       localStorage.setItem('tree_design_quotes', JSON.stringify(updated));
       return updated;
