@@ -1,23 +1,46 @@
 @import "tailwindcss";
 
+/* ── Tailwind v4: enable class-based dark mode ──────────────────────────── */
+/* This makes dark: utilities activate when .dark is on <html>              */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
+/* ── Base body styles — theme-aware ─────────────────────────────────────── */
 @layer base {
   body {
-    @apply bg-[#080808] text-white antialiased overflow-x-hidden;
+    @apply antialiased overflow-x-hidden transition-colors duration-300;
+  }
+
+  /* Light mode */
+  html:not(.dark) body {
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+
+  /* Dark mode */
+  html.dark body {
+    background-color: #080808;
+    color: #ffffff;
   }
 }
 
-/* Brutalist Luxury Tokens */
+/* ── Design tokens ───────────────────────────────────────────────────────── */
 .text-giant {
-  @apply text-[12vw] font-black leading-[0.8] tracking-tighter uppercase text-slate-900 dark:text-white;
+  @apply text-[12vw] font-black leading-[0.8] tracking-tighter uppercase;
+  @apply text-slate-900 dark:text-white;
 }
 
+/* Dot grid — white dots on dark, slate dots on light */
 .bg-dot {
-  background-image: radial-gradient(rgba(255,255,255,0.1) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
   background-size: 40px 40px;
+}
+
+html:not(.dark) .bg-dot {
+  background-image: radial-gradient(rgba(0, 0, 0, 0.06) 1px, transparent 1px);
 }
 
 .emerald-glow {
@@ -28,11 +51,11 @@
   perspective: 2000px;
 }
 
-.hide-scrollbar::-webkit-scrollbar {
+.hide-scrollbar::-webkit-scrollbar,
+.scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
 
-/* Cinematic Reveal */
 .reveal-up {
   clip-path: polygon(0 100%, 100% 100%, 100% 100%, 0% 100%);
 }
@@ -40,6 +63,3 @@
 .reveal-up-active {
   clip-path: polygon(0 0, 100% 0, 100% 100%, 0% 100%);
 }
-
-
-
