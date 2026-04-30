@@ -1,160 +1,115 @@
-# Tree Design — Email Migration & Feature Guide
+# Tree Design — Vercel Email Setup
 
-## What Changed
+## Why the old server.js didn't work on Vercel
 
-| Feature | Before | After |
-|---|---|---|
-| Email provider | EmailJS (browser SDK) | Nodemailer (Express server) |
-| Email verification | Not checked | Confirmed via actual delivery |
-| Inquiry name/email | User-editable | **Locked to registered profile** |
-| Password change | No auth required | **Two methods — current PW or email OTP** |
-| SMTP config | EmailJS keys | Your own SMTP credentials |
+Vercel is **serverless** — it can't run a persistent Express process.
+Every request is handled by an isolated function that spins up, runs, and stops.
+The fix is to convert each endpoint into a **Vercel Serverless Function** inside the `api/` folder.
+Vercel automatically routes `https://your-app.vercel.app/api/test-smtp` to `api/test-smtp.js`.
 
 ---
 
-## 1. Install Dependencies
+## Files added / changed
 
-### Frontend (same folder as `package.json`)
-```bash
-npm install
-npm install concurrently --save-dev   # lets you start both servers with one command
+```
+api/
+  _mailer.js            ← shared: transporter, OTP helpers, email templates
+  test-smtp.js          ← POST /api/test-smtp
+  send-inquiry.js       ← POST /api/send-inquiry
+  verify-email.js       ← POST /api/verify-email
+  send-status-update.js ← POST /api/send-status-update
+  send-date-update.js   ← POST /api/send-date-update
+  send-password-reset.js← POST /api/send-password-reset
+  verify-reset-token.js ← POST /api/verify-reset-token
+
+vercel.json             ← routes SPA + configures Node 20 runtime
+package.json            ← nodemailer moved to dependencies; viteSingleFile removed
+vite.config.ts          ← viteSingleFile removed (it broke Vercel SPA routing)
 ```
 
-### Backend / Email Server
-```bash
-npm install express nodemailer cors
-```
-
-> **Note:** `@emailjs/browser` is no longer used — you can remove it:
-> ```bash
-> npm uninstall @emailjs/browser
-> ```
+> **Important:** `vite-plugin-singlefile` bundles everything into one HTML file,
+> which means Vercel serves that one file for every route — including `/api/*`.
+> This is why the API calls were being denied. It's been removed.
 
 ---
 
-## 2. File Changes — What to Replace
+## Deploy to Vercel
 
-Copy every file from this archive into your project, replacing the originals:
+### 1. Push the updated files to GitHub
 
-```
-server.js                          ← NEW — Express + Nodemailer backend
-vite.config.ts                     ← Updated — adds /api proxy
-package.json                       ← Updated — new scripts + deps listed
-src/utils/emailApi.ts              ← NEW — all API calls to the backend
-src/context/AuthContext.tsx        ← Updated — dual password change methods
-src/pages/AdminDashboard.tsx       ← Updated — SMTP config + dual password UI
-src/pages/GetQuote.tsx             ← Updated — locked fields + Nodemailer
-src/pages/Auth.tsx                 ← Updated — email verification on signup
-```
+Make sure these files are committed:
+- `api/` folder (all 8 files)
+- `vercel.json`
+- `package.json` (updated)
+- `vite.config.ts` (updated)
 
----
+### 2. Vercel will auto-detect and deploy
 
-## 3. Run the Project
+Vercel reads `vercel.json` and:
+- Runs `npm run build` → outputs `dist/`
+- Deploys `api/*.js` as serverless functions on Node 20
+- Routes all non-API paths to `index.html` (SPA support)
 
-```bash
-# Start both servers at once (recommended)
-npm run dev:all
+### 3. Configure SMTP in the Admin Panel
 
-# Or start them separately in two terminals:
-node server.js        # terminal 1 — email server on :3001
-npm run dev           # terminal 2 — Vite on :5173
-```
-
----
-
-## 4. Configure SMTP in the Admin Panel
-
-1. Log in as admin (`admin` / `admin123`)
-2. Click **Email Setup** in the top bar
-3. Fill in your SMTP details (see Gmail guide below)
-4. Click **Test Connection** — wait for the green toast
-5. Click **Save Config**
-
-### Gmail App Password (recommended)
-1. Enable 2-Step Verification on your Google Account
-2. Go to **Google Account → Security → App Passwords**
-3. Create an App Password for "Mail" → copy the 16-character code
-4. Use these settings:
+Once deployed, go to your live site → Admin Dashboard → **Email Setup**:
 
 | Field | Value |
 |---|---|
 | SMTP Host | `smtp.gmail.com` |
 | Port | `587` |
 | Email Address | `yourmail@gmail.com` |
-| App Password | *(the 16-char code)* |
+| App Password | 16-char code from Google App Passwords |
+| From Name | `Tree Design Studio` |
 | Admin Email | The address that receives inquiries & OTPs |
 
----
+**Gmail App Password steps:**
+1. Google Account → Security → 2-Step Verification (enable it)
+2. Google Account → Security → App Passwords
+3. Select app: "Mail" → Generate
+4. Copy the 16-character code — use it as the password above
 
-## 5. Feature Details
-
-### Email Verification
-- On **signup**, a welcome email is sent to the new user's address.
-- If delivery succeeds → the email is stored as **verified** in `localStorage`.
-- On the **GetQuote** form, verified emails show a green ✓ badge.
-- When a customer submits an inquiry and the confirmation email is delivered, their email is also marked verified automatically.
-
-### Locked Inquiry Fields (GetQuote)
-- When a user is **logged in**, the **Full Name** and **Email** fields are read-only and pre-filled from their registered profile.
-- A lock icon and a notice make this clear.
-- Guest users (not logged in) can still type freely.
-
-### Password Change — Two Methods
-
-**Method 1 — Current Password**
-Enter your existing password, then choose a new one. Instant, no email needed.
-
-**Method 2 — Email OTP**
-1. Click **Email Setup** and make sure your SMTP is configured with an Admin Email.
-2. Open **Settings → Email OTP** tab.
-3. Click **Send OTP to Admin Email** — a 6-digit code is emailed to the admin address.
-4. Enter the OTP (valid for 10 minutes), set a new password, and confirm.
-
-> The OTP is one-time use and expires server-side — it cannot be reused.
+Click **Test Connection** — you should see a green toast.
+Click **Save Config** — settings persist in `localStorage`.
 
 ---
 
-## 6. Architecture Overview
+## Local development with Vercel functions
 
-```
-Browser (React/Vite :5173)
-    │
-    │  /api/*  (proxied by Vite)
-    ▼
-Express Server (:3001)  ←  server.js
-    │
-    │  SMTP
-    ▼
-Gmail / SMTP provider
+To test the API functions locally (instead of the old `node server.js`):
+
+```bash
+npm install -g vercel      # install Vercel CLI once
+vercel dev                  # starts frontend + API functions together on :3000
 ```
 
-All email calls go through `/api` endpoints. The Vite dev proxy forwards them to the Express server on port 3001. In production, run both on the same host and configure a reverse proxy (nginx/Caddy) to route `/api` to the Express server.
+The Vite proxy in `vite.config.ts` already forwards `/api` to `:3000`.
+
+If you prefer to keep using `npm run dev`, you can temporarily restore `server.js`
+for local testing — but **never deploy it to Vercel**.
 
 ---
 
-## 7. API Endpoints Reference
+## How the stateless OTP works
 
-| Method | Path | Purpose |
-|---|---|---|
-| POST | `/api/test-smtp` | Verify SMTP credentials |
-| POST | `/api/send-inquiry` | Send admin notification + customer confirmation |
-| POST | `/api/verify-email` | Send welcome/verification email to a new user |
-| POST | `/api/send-password-reset` | Generate & email a 6-digit OTP |
-| POST | `/api/verify-reset-token` | Validate OTP + token pair |
+The old `server.js` stored OTPs in a `Map()` in memory.
+Vercel functions are **stateless** — memory resets between every call.
 
----
+The new approach encodes the OTP + expiry into a signed token (HMAC-SHA256):
 
-## 8. Production Deployment
-
-1. Build the frontend: `npm run build`
-2. Serve `dist/` with any static host
-3. Run `node server.js` on your server (use PM2 for process management)
-4. Point your reverse proxy so `/api/*` routes to port 3001
-
-```nginx
-# nginx example
-location /api/ {
-    proxy_pass http://localhost:3001;
-    proxy_set_header Host $host;
-}
 ```
+token = base64url({ otp, expiry }) + "." + HMAC_SHA256(payload, secret)
+```
+
+- `send-password-reset` generates the OTP, emails it, returns the token to the browser
+- `verify-reset-token` receives `{ token, otp }`, verifies the HMAC, checks expiry, compares OTP
+- No database or server memory needed
+
+The signing secret defaults to a hardcoded string. For extra security, set an
+environment variable in Vercel:
+
+```
+OTP_SECRET = any-long-random-string-you-choose
+```
+
+Go to Vercel Dashboard → Your Project → Settings → Environment Variables → Add `OTP_SECRET`.
